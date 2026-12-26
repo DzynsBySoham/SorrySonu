@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A jar for Sonu</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#5b4034,#160e0c 72%);color:#fbf1e4;font:500 1.2rem/1.45 "Cormorant Garamond",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,footer{position:fixed;left:0;right:0;text-align:center;padding:0 20px;pointer-events:none}
+header{top:5vh}h1{font:italic 500 2.3rem "Cormorant Garamond",serif}
+footer{bottom:4vh}
+button{pointer-events:auto;font:italic 500 1.25rem "Cormorant Garamond",serif;background:#f3e3c8;color:#3b231a;border:0;border-radius:40px;padding:11px 28px;cursor:pointer;box-shadow:0 8px 24px #0008}
+#veil{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:28px;background:#0c0605cc;perspective:1100px;opacity:0;visibility:hidden;transition:.4s}
+#veil.on{opacity:1;visibility:visible}
+#note{width:min(84vw,360px);transform-style:preserve-3d}
+.fold{height:120px;position:relative;overflow:hidden;background-size:360px 360px;transition:transform .9s cubic-bezier(.3,.7,.2,1);}
+.fold:nth-child(1){transform-origin:bottom;transform:rotateX(-168deg);z-index:2}
+.fold:nth-child(3){transform-origin:top;transform:rotateX(172deg);z-index:3}
+.fold:nth-child(1){filter:brightness(.96)}.fold:nth-child(3){filter:brightness(.91)}
+#veil.on .fold{transform:none;transition-delay:.35s}
+.ink{position:absolute;left:0;right:0;height:360px;display:grid;place-content:center;padding:28px;text-align:center;color:#2f2a45;font:500 1.85rem/1.3 Caveat,cursive}
+.fold:nth-child(2) .ink{top:-120px}.fold:nth-child(3) .ink{top:-240px}.fold:nth-child(1) .ink{top:0}
+</style></head><body>
+<canvas id="c" aria-label="A glass jar of paper notes"></canvas>
+<header><h1>For my Sonu</h1><p>A jar of things I want you to know</p></header>
+<footer><p id="count" aria-live="polite" style="margin-bottom:10px"></p><button id="pick">Take a note</button></footer>
+<button id="back" hidden style="position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap">Keep it close</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// 100 notes, separated by |. Put your own memories first.
+const NOTES = "You matter to me.|I like that you exist.|Your feelings are safe to tell me.|You don’t have to be cheerful for me.|I want to hear about your day.|Even the boring parts count.|I’m sorry I hurt you.|I’m learning to pause before I speak.|You deserve gentle words.|Take your time with me.|Your inner child is welcome here.|Be as silly as you like.|I’ll listen first.|You are not too much.|You are not hard to care about.|I’m on your side, even when we disagree.|I want to earn your trust back.|Your happiness matters to me.|Your sadness matters too.|You can say no to me.|You can tell me when I’m wrong.|I don’t want to win arguments against you.|I want us to solve things together.|I’m glad I know you.|Drink some water, cutie.|Please eat something yummy today.|Rest is allowed.|You don’t need to earn a break.|Sending you a tiny forehead kiss.|Coupon: one long call.|Coupon: you pick the movie.|Coupon: one snack of your choice.|Coupon: ten minutes of pure venting.|Coupon: I listen, no advice.|Coupon: you choose the song.|Coupon: one silly photo from me.|Coupon: a walk, whenever you like.|Coupon: the last bite is yours.|Coupon: one terrible joke.|Coupon: a voice note just for you.|Tell me what made you smile.|Tell me what made you tired.|What did little you love?|What would make today softer?|What song feels like you today?|Which memory of us do you like?|What do you wish I understood?|How can I care for you better?|Name one dream. I want to hear it.|What should we try together?|Your smile is welcome here, but so are your tears.|I don’t want you to feel small around me.|Your no is safe with me.|I want my words to feel like a safe place.|You don’t have to explain everything at once.|I can wait without sulking.|Being quiet together is okay too.|I want to notice when you’re trying.|Your little wins deserve a cheer.|You can change your mind.|I don’t need you to be perfect.|Your feelings don’t need to be neat.|I want to be patient on the hard days.|I’d like to hear your side fully.|You deserve care that shows up again tomorrow.|I want to be kinder than I was.|You can ask me for reassurance.|You can ask me for space too.|I’m cheering for your dreams.|I hope you laugh till your cheeks hurt.|I hope something small delights you today.|Be gentle with yourself, please.|You’re allowed to enjoy things just because.|Little Sonu deserves colours, snacks and giggles.|Go on, do one childish thing today.|Imagine me saving you the comfy seat.|Sending a pinky promise to listen better.|Sending a very serious, very soft hug.|A tiny star sticker for getting through today.|Official notice: you are allowed to be cute.|Official notice: snacks are a valid plan.|Coupon: one bedtime story, silly voices included.|Coupon: a doodle of us, quality not guaranteed.|Coupon: I send you three songs.|Coupon: one game, and no sulking if I lose.|Coupon: tell the whole story, side plots too.|Coupon: one do-nothing call.|Coupon: you name the next surprise.|What colour is your mood today?|What’s one thing you want more of?|What helps you feel safe when we disagree?|Is there something you still want to say?|What made you feel proud lately?|What would little you ask for right now?|Which silly thing shall we do someday?|I hope your sleep is soft tonight.|I hope the new year is gentle with you.|I want to show you, not only tell you.|No need to answer this one. Just breathe.|I’m glad there is a you, my cute lil Sonu.".split("|");
+const $ = id => document.getElementById(id), T = THREE, cv = $("c");
+const ren = new T.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.75));
+ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping;
+ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMappingExposure = .72;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(32,1,.1,100);
+const col = h => new T.Color(h).convertSRGBToLinear();
+
+// studio softboxes for believable glass reflections
+const room = new T.Scene(); room.background = col("#2a1c17");
+[[-6,3,3,2,8,6],[7,2,1,1.2,7,4],[0,8,0,7,.5,3],[2,1,-8,5,4,1.2]].forEach(([x,y,z,w,h,i]) => {
+  const m = new T.Mesh(new T.PlaneGeometry(w,h), new T.MeshBasicMaterial({color:new T.Color(i,i*.92,i*.82), side:T.DoubleSide}));
+  m.position.set(x,y,z); m.lookAt(0,0,0); room.add(m);
+});
+scene.environment = new T.PMREMGenerator(ren).fromScene(room,.02).texture;
+scene.add(new T.HemisphereLight(0xfff0dd,0x2a1810,.35));
+const sun = new T.DirectionalLight(0xffdcae,1.5); sun.position.set(-4,8,5); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.radius = 4; sun.shadow.bias = -.0006; scene.add(sun);
+
+function tex(base, draw){
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const x = c.getContext("2d"); x.fillStyle = base; x.fillRect(0,0,512,512); draw(x);
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.canvas = c; return t;
+}
+const specks = (x,n,a,b) => { for(let i=0;i<n;i++){ x.fillStyle = Math.random()<.5?a:b; x.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*2,1+Math.random()*3); } };
+const paper = tex("#f1e4c9", x => specks(x,1800,"rgba(120,90,50,.05)","rgba(255,255,255,.25)"));
+document.querySelectorAll(".fold").forEach(f => f.style.backgroundImage = `url(${paper.canvas.toDataURL()})`);
+const wood = tex("#4a2c1b", x => { for(let i=0;i<260;i++){ x.strokeStyle = i%2?"rgba(20,8,3,.35)":"rgba(180,120,70,.18)"; x.lineWidth = Math.random()*3; const y = Math.random()*512; x.beginPath(); x.moveTo(0,y); x.bezierCurveTo(170,y+14,340,y-14,512,y); x.stroke(); } });
+const cork = tex("#b4875a", x => specks(x,9000,"rgba(80,45,20,.45)","rgba(230,190,140,.4)"));
+const std = o => new T.MeshStandardMaterial(o);
+function add(geo,mat,x=0,y=0,z=0,p=scene){ const m = new T.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; p.add(m); return m; }
+
+add(new T.BoxGeometry(30,.4,14), std({map:wood, roughness:.55}), 0,-.2,0);
+
+// rolled chits: a spiral sheet tied with thread
+const roll = new T.PlaneGeometry(1,.62,60,1), p = roll.attributes.position;
+for(let i=0;i<p.count;i++){
+  const u = p.getX(i)+.5, a = u*Math.PI*4.3, r = .06+.075*u;
+  p.setXYZ(i, Math.cos(a)*r, p.getY(i), Math.sin(a)*r);
+}
+roll.computeVertexNormals();
+const tints = ["#ffffff","#ffd9d6","#fff0c2","#f4e8ff"].map(h => std({map:paper, color:col(h), roughness:.9, side:T.DoubleSide, envMapIntensity:.35}));
+const thread = std({color:col("#a5162f"), roughness:.6}), tie = new T.TorusGeometry(.14,.014,8,32);
+const rnd = n => { const s = Math.sin(n*127.1)*43758.5; return s-Math.floor(s); };
+const chits = [];
+for(let i=0;i<100;i++){
+  const g = new T.Group(), a = i*2.4, r = Math.sqrt(rnd(i))*.82;
+  g.scale.setScalar(.8);
+  add(roll, tints[i%4], 0,0,0, g);
+  add(tie, thread, 0,0,0, g).rotation.x = Math.PI/2;
+  g.position.set(Math.cos(a)*r, .2+i*.014, Math.sin(a)*r);
+  g.rotation.set((rnd(i+9)-.5)*2.4, rnd(i+3)*6, (rnd(i+5)-.5)*2.6);
+  scene.add(g); chits.push(g);
+}
+
+// glass: thick lathe profile with fresnel edges
+const prof = [[0,.06],[1.1,.06],[1.3,.2],[1.35,.5],[1.35,2.4],[1.28,2.7],[1.02,2.95],[.98,3.25],[1.08,3.3],[1.08,3.38],[.98,3.42]].map(v => new T.Vector2(...v));
+const glass = new T.MeshPhysicalMaterial({color:0x6f8a86, roughness:.03, metalness:0, transparent:true, opacity:.07, envMapIntensity:1.1, clearcoat:1, side:T.DoubleSide, depthWrite:false});
+glass.onBeforeCompile = s => s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>",
+ "float f = pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.5); gl_FragColor.a = clamp(opacity + f*.45 + dot(gl_FragColor.rgb,vec3(.04)),0.0,.8);");
+const jar = new T.Mesh(new T.LatheGeometry(prof,96), glass); jar.renderOrder = 2; scene.add(jar);
+[[1.02,3.02],[1.01,3.14],[1.08,3.35],[1.28,.13]].forEach(([r,y]) => { const m = new T.Mesh(new T.TorusGeometry(r,.03,12,96), glass); m.rotation.x = Math.PI/2; m.position.y = y; scene.add(m); });
+const twine = std({color:col("#c79c63"), roughness:1});
+[3.06,3.1,3.18].forEach(y => add(new T.TorusGeometry(1.04,.022,8,96), twine, 0,y,0).rotation.x = Math.PI/2);
+add(new T.CylinderGeometry(.98,.86,.42,64), std({map:cork, roughness:1}), 1.05,.21,2.0);
+
+
+// one smooth skin mesh from blended tapered capsules
+function capsule(p,a,b,r1,r2){
+  const x=b[0]-a[0], y=b[1]-a[1], z=b[2]-a[2];
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y+(p[2]-a[2])*z)/(x*x+y*y+z*z)));
+  return Math.hypot(p[0]-a[0]-x*t,p[1]-a[1]-y*t,p[2]-a[2]-z*t)-(r1+(r2-r1)*t);
+}
+scene.add(cam);
+const dim=new T.Mesh(new T.PlaneGeometry(30,30),new T.MeshBasicMaterial({color:0x080403,transparent:true,opacity:0,depthWrite:false}));
+dim.position.z=-7.5; dim.renderOrder=3; cam.add(dim);
+const rig=new T.Group(); rig.position.z=-6; cam.add(rig);
+const lamp=new T.PointLight(0xffe4cf,.5,6); lamp.position.set(-1,1,2); rig.add(lamp);
+const note=new T.Group(); rig.add(note);
+function canvas(w,h){ const c=document.createElement("canvas"); c.width=w; c.height=h; return c; }
+const sheet=canvas(800,1000), ink=new T.CanvasTexture(sheet); ink.encoding=T.sRGBEncoding;
+ink.anisotropy=ren.capabilities.getMaxAnisotropy();
+const geo=new T.PlaneGeometry(1.36,1.7,1,90), home=geo.attributes.position.array.slice();
+geo.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(home.length).fill(1),3));
+const page=new T.Mesh(geo,new T.MeshBasicMaterial({map:ink,vertexColors:true,transparent:true,alphaTest:.05,side:T.FrontSide,toneMapped:false}));
+page.renderOrder=5; note.add(page);
+const reverse=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xe9dcc0,vertexColors:true,side:T.BackSide,transparent:true,toneMapped:false})); reverse.renderOrder=5; note.add(reverse);
+const sc=canvas(256,320), sx=sc.getContext("2d"); sx.shadowColor="rgba(0,0,0,.75)"; sx.shadowBlur=30; sx.shadowOffsetX=1000; sx.fillRect(-962,42,180,236);
+const shade=new T.Mesh(new T.PlaneGeometry(1.95,2.43),new T.MeshBasicMaterial({map:new T.CanvasTexture(sc),transparent:true,depthWrite:false}));
+shade.position.set(.03,-.07,-.25); shade.renderOrder=4; note.add(shade);
+
+// deckle-edged cream paper with evenly balanced handwriting
+const edge=[]; { const r=(a,b)=>a+Math.random()*(b-a);
+  for(let x=20;x<780;x+=30) edge.push([x,r(17,21)]); for(let y=20;y<980;y+=30) edge.push([r(780,784),y]);
+  for(let x=780;x>20;x-=30) edge.push([x,r(980,984)]); for(let y=980;y>20;y-=30) edge.push([r(17,21),y]); }
+function write(text){
+  const x=sheet.getContext("2d"); x.clearRect(0,0,800,1000); x.save(); x.beginPath(); edge.forEach(p=>x.lineTo(...p)); x.closePath(); x.clip();
+  const g=x.createRadialGradient(400,440,80,400,500,680); g.addColorStop(0,"#fdf7ea"); g.addColorStop(1,"#ead9b8"); x.fillStyle=g; x.fillRect(0,0,800,1000); x.restore();
+  x.textAlign="center"; x.textBaseline="middle"; x.fillStyle="#3a2330"; x.font="500 84px Caveat, cursive";
+  const wrap=max=>{ const L=[""]; text.split(" ").forEach(w=>{ const l=L[L.length-1], t=l?l+" "+w:w; if(l && x.measureText(t).width>max) L.push(w); else L[L.length-1]=t; }); return L; };
+  let max=620; const n=wrap(max).length; while(max>260 && wrap(max-10).length===n) max-=10;
+  wrap(max).forEach((l,i)=>x.fillText(l,400,480+(i-(n-1)/2)*100));
+  x.fillStyle="#a5162f"; x.font="56px serif"; x.fillText("\u2665\uFE0E",400,840);
+  ink.needsUpdate=true;
+}
+// open: 0 is two tight rolls meeting in the middle, 1 is a flat sheet with a slight curl
+function unroll(open){
+  const p=geo.attributes.position, c=geo.attributes.color, flat=.04+.81*open;
+  for(let i=0;i<p.count;i++){
+    const y=home[i*3+1], e=Math.abs(y)-flat; let yy=y, z=.035*Math.pow(y/.85,4), l=1;
+    if(e>0){ const r=.085-.025*e, a=e/r; yy=Math.sign(y)*(flat+Math.sin(a)*r); z+=(1-Math.cos(a))*r; l=.8+.2*Math.cos(a); }
+    p.setY(i,yy); p.setZ(i,z); c.setXYZ(i,l,l,l);
+  }
+  p.needsUpdate=c.needsUpdate=true;
+}
+let read=0, anim=null;
+const V=(x,y,z=0)=>new T.Vector3(x,y,z);
+const ease=(t,a,b)=>{ const k=Math.max(0,Math.min(1,(t-a)/(b-a))); return k*k*k*(k*(k*6-15)+10); };
+const font=document.fonts.load("500 84px Caveat").catch(()=>{});
+async function pick(){
+  if(anim) return;
+  const n=read%NOTES.length, g=chits[chits.length-1-n];
+  anim={g,from:g.position.clone(),rot:g.rotation.clone(),t:1e12,back:0}; $("pick").hidden=true;
+  await Promise.race([font,new Promise(r=>setTimeout(r,2500))]);
+  write(NOTES[n]); anim.t=performance.now();
+}
+function animate(now){
+  if(!anim || anim.t===1e12){ rig.visible=false; dim.material.opacity=0; return; }
+  const t=anim.back ? 3000-(now-anim.back)*2.5 : now-anim.t;
+  if(anim.back && t<=0){
+    anim.g.position.copy(anim.from); anim.g.rotation.copy(anim.rot); anim.g.visible=true; anim=null; read++; $("pick").hidden=false; rig.visible=false; dim.material.opacity=0;
+    $("count").textContent=read<NOTES.length ? read+" of "+NOTES.length+" notes read" : "You’ve read all "+NOTES.length+". The jar is always yours."; return;
+  }
+  const half=Math.tan(cam.fov*Math.PI/360)*6;
+  rig.scale.setScalar(Math.min(1.25, half*cam.aspect*2*.82/1.36, half*2*.6/1.7));
+  scene.updateMatrixWorld(); rig.visible=true;
+  const up=ease(t,0,800), come=ease(t,500,1350), open=ease(t,1550,2800);
+  const mouth=V(0,3.9,0), centre=scene.worldToLocal(rig.localToWorld(V(0,0,0)));
+  anim.g.position.copy(anim.from).lerp(mouth,up).lerp(centre,come);
+  anim.g.rotation.set(anim.rot.x*(1-up), anim.rot.y*(1-up), anim.rot.z*(1-up)+up*Math.PI/2);
+  anim.g.visible=t<1300;
+  note.visible=t>=1300; note.scale.setScalar(.3+.7*ease(t,1300,1800)); unroll(open);
+  note.rotation.set(-.12*(1-open),0,0);
+  shade.scale.y=.15+.85*open;
+  dim.material.opacity=.72*come;
+  $("back").hidden=!!anim.back||t<2800;
+}
+$("pick").onclick=pick; cv.onclick=pick;
+$("back").onclick=()=>{ anim.back=performance.now(); $("back").hidden=true; };
+let mx = 0; addEventListener("pointermove", e => mx = e.clientX/innerWidth-.5);
+function size(){
+  ren.setSize(innerWidth,innerHeight,false); cam.aspect = innerWidth/innerHeight;
+  const d = Math.max(11.5, 7/cam.aspect);
+  cam.position.set(0, 1.8+d*.27, d); cam.lookAt(0,1.75,0); cam.updateProjectionMatrix();
+}
+addEventListener("resize",size); size();
+(function frame(){
+  animate(performance.now());
+  scene.rotation.y = mx*.35;
+  ren.shadowMap.autoUpdate = !anim; ren.render(scene,cam); requestAnimationFrame(frame);
+})();
+</script></body></html>
